@@ -1,0 +1,35 @@
+PRAYAGRAJ BATTLE — PHONE-ONLY APK BUILD
+========================================
+
+You can trigger the Android build from your phone using GitHub Actions.
+No laptop is required for this cloud build.
+
+WHAT THIS PACKAGE DOES
+- Contains the Android Studio project.
+- Contains a GitHub Actions workflow that builds a DEBUG APK in GitHub's cloud.
+- The APK is downloadable from the workflow run's Artifacts section.
+
+PHONE-ONLY BUILD STEPS
+1. Create/sign in to a GitHub account in your phone browser.
+2. Create a NEW repository. Set it to Private if you prefer.
+3. Upload the CONTENTS of this ZIP (including the hidden .github folder) to the repository.
+   Tip: GitHub mobile website may not upload folders conveniently. Use GitHub's web upload,
+   or the GitHub mobile app/browser in desktop-site mode. Make sure .github/workflows/android-apk.yml
+   is present in the repository.
+4. Open the repository > Actions.
+5. Select "Build PRAYAGRAJ BATTLE Android APK".
+6. Tap "Run workflow".
+7. Wait for the run to finish successfully.
+8. Open the completed run, scroll to Artifacts, and download
+   PRAYAGRAJ-BATTLE-debug-apk. Extract it and install app-debug.apk on your phone.
+
+IMPORTANT
+- This workflow creates a DEBUG APK for testing, not a Play Store release.
+- A Play Store release requires a signed Android App Bundle (AAB), app signing setup,
+  store listing, privacy policy/data disclosures, and Play Console review.
+- Online multiplayer will not connect until SERVER_URL in
+  app/src/main/assets/index.html is changed to the public HTTPS address of your
+  deployed Node.js server. The current value is a placeholder.
+- The current project is an early playable foundation, not a finished commercial
+  battle-royale game. It still needs gameplay testing, security work, balancing,
+  performance optimization and policy checks before public release.

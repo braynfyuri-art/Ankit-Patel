@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>PRAYAGRAJ BATTLE</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#081018;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;z-index:5;pointer-events:none}
+.card{background:rgba(0,0,0,.55);padding:8px 10px;border:1px solid rgba(255,255,255,.2);border-radius:10px;font-size:13px}
+#cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:25px;z-index:4;opacity:.8;pointer-events:none}
+#intro{position:fixed;inset:0;background:radial-gradient(circle,#19344a,#05070a 70%);display:flex;align-items:center;justify-content:center;z-index:20;text-align:center}
+#intro button{font-size:22px;padding:15px 25px;border:0;border-radius:14px;background:#ffb300;color:#111;font-weight:800}
+#controls{position:fixed;inset:0;z-index:10;pointer-events:none}
+#joy{position:absolute;left:22px;bottom:24px;width:120px;height:120px;border:2px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(255,255,255,.08);pointer-events:auto}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
+.btn{position:absolute;width:66px;height:66px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.45);color:#fff;font-weight:800;pointer-events:auto}
+#fire{right:28px;bottom:36px;background:rgba(220,40,40,.65)}
+#reload{right:112px;bottom:105px}
+#sprint{left:160px;bottom:35px;width:58px;height:58px}
+#msg{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:7;background:rgba(0,0,0,.5);padding:7px 12px;border-radius:9px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div class="card">PRAYAGRAJ BATTLE<br><span id="status">Connecting…</span></div>
+  <div class="card">❤️ <span id="hp">100</span> &nbsp; 🔫 <span id="ammo">30</span> &nbsp; ☠ <span id="kills">0</span></div>
+</div>
+<div id="cross">+</div>
+<div id="msg">Mobile Battle Royale</div>
+<div id="intro"><div><h1>PRAYAGRAJ BATTLE</h1><p>एक शहर… एक मैदान… और जीत सिर्फ़ एक की।</p><button id="start">START BATTLE</button></div></div>
+<div id="controls">
+  <div id="joy"><div id="knob"></div></div>
+  <button class="btn" id="fire">FIRE</button>
+  <button class="btn" id="reload">RELOAD</button>
+  <button class="btn" id="sprint">RUN</button>
+</div>
+
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js";
+
+/* IMPORTANT: after deploying server, replace this URL with your HTTPS/WSS server.
+   Example: https://your-server.example.com */
+const SERVER_URL = "http://YOUR_SERVER_URL:3000";
+
+let scene,camera,renderer,me=null,players=new Map(),socket=null;
+let hp=100,ammo=30,kills=0,started=false,fireLock=false;
+const clock=new THREE.Clock(), keys={x:0,z:0,sprint:false};
+const worldSize=900;
+
+function say(t){ try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang="hi-IN";u.rate=.9;speechSynthesis.speak(u)}catch(e){} }
+
+function init(){
+ scene=new THREE.Scene(); scene.background=new THREE.Color(0x8bb7d2);
+ camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,1500);
+ renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); document.getElementById("game").appendChild(renderer.domElement);
+ const amb=new THREE.HemisphereLight(0xffffff,0x334455,1.8); scene.add(amb);
+ const sun=new THREE.DirectionalLight(0xffffff,2); sun.position.set(100,180,80); scene.add(sun);
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(worldSize,worldSize),new THREE.MeshStandardMaterial({color:0x496c3e}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+ const river=new THREE.Mesh(new THREE.BoxGeometry(150,1,worldSize),new THREE.MeshStandardMaterial({color:0x2e80a5,transparent:true,opacity:.85}));river.position.set(0,-.05,0);scene.add(river);
+ for(let x=-400;x<=400;x+=100) addBuilding(x,-300,50,45,35);
+ for(let x=-350;x<=350;x+=100) addBuilding(x,300,45,40,30);
+ for(let z=-350;z<=350;z+=90) addBuilding(-260,z,40,35,25);
+ for(let z=-350;z<=350;z+=90) addBuilding(260,z,40,35,25);
+ for(let i=0;i<70;i++){let x=(Math.random()-.5)*800,z=(Math.random()-.5)*800;if(Math.abs(x)<100) continue;addTree(x,z)}
+ window.addEventListener("resize",resize); animate();
+}
+function addBuilding(x,z,w,d,h){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:0x8a7762}));
+ m.position.set(x,h/2,z);scene.add(m);
+}
+function addTree(x,z){
+ const g=new THREE.Group();
+ const t=new THREE.Mesh(new THREE.CylinderGeometry(2,2.5,10,8),new THREE.MeshStandardMaterial({color:0x5a3b24}));
+ t.position.y=5;g.add(t);
+ const c=new THREE.Mesh(new THREE.SphereGeometry(7,8,8),new THREE.MeshStandardMaterial({color:0x2d7135}));
+ c.position.y=12;g.add(c);g.position.set(x,0,z);scene.add(g);
+}
+function playerMesh(color=0x2196f3){
+ const g=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.BoxGeometry(2.5,3.5,2.5),new THREE.MeshStandardMaterial({color}));
+ b.position.y=2;g.add(b);
+ const h=new THREE.Mesh(new THREE.SphereGeometry(1.2,12,12),new THREE.MeshStandardMaterial({color:0xd6a27a}));
+ h.position.y=4.7;g.add(h); return g;
+}
+function connect(){
+ try{
+  socket=io(SERVER_URL,{transports:["websocket","polling"]});
+  socket.on("connect",()=>{document.getElementById("status").textContent="ONLINE"; socket.emit("join",{name:"Player"});});
+  socket.on("disconnect",()=>document.getElementById("status").textContent="OFFLINE");
+  socket.on("snapshot",data=>{
+   data.players.forEach(p=>{
+    if(p.id===socket.id){me=p;hp=p.hp;document.getElementById("hp").textContent=hp;document.getElementById("kills").textContent=p.kills;return}
+    if(!players.has(p.id)){let o=playerMesh(0xd84343);scene.add(o);players.set(p.id,o)}
+    let o=players.get(p.id);o.position.lerp(new THREE.Vector3(p.x,0,p.z),.35);
+   });
+   document.getElementById("ammo").textContent=ammo;
+  });
+  socket.on("hit",d=>{hp=d.hp;document.getElementById("hp").textContent=hp});
+ }catch(e){document.getElementById("status").textContent="LOCAL MODE"}
+}
+function shoot(){
+ if(!started||ammo<=0||fireLock)return;
+ fireLock=true;ammo--;document.getElementById("ammo").textContent=ammo;
+ if(socket&&socket.connected){
+  const dir=new THREE.Vector3();camera.getWorldDirection(dir);
+  socket.emit("shoot",{dx:dir.x,dz:dir.z});
+ }
+ setTimeout(()=>fireLock=false,180);
+}
+function reload(){ammo=30;document.getElementById("ammo").textContent=ammo}
+function loop(){
+ requestAnimationFrame(loop);
+ const dt=Math.min(clock.getDelta(),.05);
+ if(started&&socket&&socket.connected&&me){
+  const speed=keys.sprint?9:5;
+  socket.emit("move",{x:keys.x*speed*dt,z:keys.z*speed*dt});
+  camera.position.set(me.x,7,me.z+10);camera.lookAt(me.x,2,me.z);
+ } else {camera.position.set(0,55,80);camera.lookAt(0,0,0)}
+ renderer.render(scene,camera);
+}
+function animate(){loop()}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+
+document.getElementById("start").onclick=()=>{started=true;document.getElementById("intro").style.display="none";say("एक शहर… एक मैदान… और जीत सिर्फ़ एक की। स्वागत है… प्रयागराज बैटल में!");connect()};
+document.getElementById("fire").ontouchstart=e=>{e.preventDefault();shoot()};document.getElementById("fire").onmousedown=shoot;
+document.getElementById("reload").onclick=reload;
+document.getElementById("sprint").ontouchstart=()=>keys.sprint=true;document.getElementById("sprint").ontouchend=()=>keys.sprint=false;
+
+let joy=document.getElementById("joy"),knob=document.getElementById("knob");
+joy.addEventListener("touchmove",e=>{let r=joy.getBoundingClientRect(),t=e.touches[0],dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2),len=Math.min(45,Math.hypot(dx,dy)),a=Math.atan2(dy,dx);knob.style.transform=`translate(${Math.cos(a)*len}px,${Math.sin(a)*len}px)`;keys.x=Math.cos(a)*Math.min(1,Math.abs(dx)/45);keys.z=Math.sin(a)*Math.min(1,Math.abs(dy)/45)});
+joy.addEventListener("touchend",()=>{knob.style.transform="translate(0,0)";keys.x=0;keys.z=0});
+init();
+</script>
+</body>
+</html>
